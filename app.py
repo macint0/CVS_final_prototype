@@ -6,18 +6,32 @@ Pick a QuantiPhy validation question or upload your own video/picture, give a pr
 physical quantity) and a question, and the selected model answers with a number.
 """
 import math
+import os
 import sys
 import time
 import traceback
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+APP_DIR = Path(__file__).resolve().parent
+if "prototype" not in sys.modules:
+    if APP_DIR.name == "prototype":
+        if str(APP_DIR.parent) not in sys.path:
+            sys.path.insert(0, str(APP_DIR.parent))
+    else:
+        # Hosted checkouts (e.g. Streamlit Community Cloud) and fresh clones are named after the
+        # repository, so register this folder as the `prototype` package explicitly.
+        import importlib.util
+
+        _spec = importlib.util.spec_from_file_location(
+            "prototype", APP_DIR / "__init__.py", submodule_search_locations=[str(APP_DIR)])
+        _package = importlib.util.module_from_spec(_spec)
+        sys.modules["prototype"] = _package
+        _spec.loader.exec_module(_package)
 
 import streamlit as st  # noqa: E402
 
 from prototype import dataset  # noqa: E402
+from prototype.demo_examples import load_examples  # noqa: E402
 from prototype._paths import QUANTIPHY_ROOT  # noqa: E402
 from prototype.media import (IMAGE_EXTS, VIDEO_EXTS, MediaInput, browser_playable, kind_from_path,  # noqa: E402
                              probe_fps, save_upload)
@@ -58,7 +72,11 @@ def fmt(x):
 # ── sidebar ─────────────────────────────────────────────────────
 st.sidebar.title("Physics QA")
 models = available_models()
-model_name = st.sidebar.selectbox("Model", models, help="Registered in prototype/models/")
+demo_examples = load_examples()
+# Without QuantiPhy (e.g. the public deployment) the bundled examples are measured by Frame geometry.
+default_model = "Frame geometry" if demo_examples and not QUANTIPHY_ROOT.is_dir() else models[0]
+model_name = st.sidebar.selectbox("Model", models, index=models.index(default_model),
+                                  help="Registered in prototype/models/")
 st.sidebar.caption(DESCRIPTIONS.get(model_name, ""))
 slot = model_slot()
 with st.sidebar.container(border=True):
@@ -70,9 +88,9 @@ with st.sidebar.container(border=True):
     if slot.name and st.button("Unload model"):
         slot.unload()
         st.rerun()
-source = st.sidebar.radio(
-    "Input", ["QuantiPhy validation", "Upload my own"], index=0 if QUANTIPHY_ROOT.is_dir() else 1,
-)
+inputs = ((["QuantiPhy validation"] if QUANTIPHY_ROOT.is_dir() else [])
+          + (["Demo examples"] if demo_examples else []) + ["Upload my own"])
+source = st.sidebar.radio("Input", inputs)
 
 st.title("Physics quantity QA")
 media = None
@@ -138,6 +156,40 @@ if source == "QuantiPhy validation":
     ground_truth_unit = question_unit(str(row["question"]))
     item_key = f"val:{qid}"
 
+# ── input: bundled demo examples ────────────────────────────────
+elif source == "Demo examples":
+    choice = st.selectbox("Example", range(len(demo_examples)),
+                          format_func=lambda i: demo_examples[i].get("name") or demo_examples[i]["media"])
+    example = demo_examples[choice]
+    kind = kind_from_path(example["path"])
+    left, right = st.columns([3, 2])
+    with left:
+        if kind == "video":
+            st.video(playable(str(example["path"])))
+        else:
+            st.image(str(example["path"]), width="stretch")
+    fps = None
+    with right:
+        if example.get("description"):
+            st.caption(example["description"])
+        if kind == "video":
+            detected = probe_fps(example["path"])
+            fps = st.number_input("FPS", value=float(example.get("fps") or detected or 30.0), min_value=0.0,
+                                  step=1.0, help=f"Auto-detected: {fmt(detected)}", key=f"demo_fps_{choice}")
+        prior = st.text_area("Prior (known quantity)", value=example.get("prior", ""),
+                             key=f"demo_prior_{choice}", height=80)
+        depth_info = st.text_area("Depth info (optional)", value=example.get("depth_info", ""),
+                                  key=f"demo_depth_{choice}", height=80)
+        question = st.text_area("Question", value=example["question"], key=f"demo_question_{choice}", height=80)
+        st.caption("Detections are saved for the original wording. Naming different objects "
+                   "needs the GPU detector.")
+    media = MediaInput(kind, example["path"], fps)
+    if example.get("ground_truth") is not None:
+        ground_truth = float(example["ground_truth"])
+        ground_truth_unit = example.get("ground_truth_unit") or question_unit(example["question"])
+    automatic_reference = bool(example.get("automatic_reference"))
+    item_key = f"demo:{example['media']}"
+
 # ── input: upload ───────────────────────────────────────────────
 else:
     exts = sorted(e.lstrip(".") for e in VIDEO_EXTS | IMAGE_EXTS)
@@ -159,6 +211,9 @@ else:
                                       help=f"Auto-detected: {fmt(detected)}", key=f"fps_{path.stem}")
         media = MediaInput(kind, path, fps)
         item_key = f"upload:{path.name}"
+    if model_name == "Frame geometry" and not os.environ.get("FRAME_GEOMETRY_URL"):
+        st.info("No GPU detector is connected, so Frame geometry can't measure new uploads here. "
+                "Try the Demo examples, or see DEPLOY.md to connect the detector.")
     with right:
         prior = st.text_area("Prior (known quantity)", placeholder="e.g. length of boat = 3.62m", height=80)
         depth_info = st.text_area("Depth info (optional)", placeholder="e.g. distance_boat_camera = 11.8 m",

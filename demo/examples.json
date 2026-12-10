@@ -1,0 +1,16 @@
+{
+  "_how_to": "Put clips in demo/clips/, add one entry per example to 'examples' (copy the fields of '_template'), then run build_demo_cache.py on the GPU machine. Entries whose media file is missing are hidden. See DEPLOY.md.",
+  "_template": {
+    "name": "Boat and pier (static length)",
+    "media": "clips/boat.mp4",
+    "description": "Optional one-line note shown above the inputs.",
+    "fps": 30,
+    "prior": "length of boat = 3.62 m",
+    "depth_info": "",
+    "question": "What is the width of the pier in meters?",
+    "ground_truth": 2.4,
+    "ground_truth_unit": "m",
+    "automatic_reference": false
+  },
+  "examples": []
+}

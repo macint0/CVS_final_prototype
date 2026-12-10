@@ -1,0 +1,6 @@
+[server]
+# The GPU detector accepts media up to 200 MiB.
+maxUploadSize = 200
+
+[client]
+toolbarMode = "minimal"

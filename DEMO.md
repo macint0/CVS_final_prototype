@@ -12,7 +12,7 @@ You only need **Part 1**. Part 2 is optional and needs a GPU.
 
 You need **Python 3.10–3.12** and **git**.
 
-**1. Download the project.** The folder **must** be named `prototype`.
+**1. Download the project** into a folder named `prototype`, so the commands below match.
 
 ```powershell
 mkdir physics-demo
@@ -63,7 +63,7 @@ Press `Ctrl+C` in the terminal to stop the app.
 | Model in the dropdown | What it needs |
 |---|---|
 | `qp:...` (Qwen, Code-as-World) | A `QuantiPhy` folder **next to** `prototype`, plus a GPU. Ask me for this folder: the public QuantiPhy repo doesn't include the `qp/` and `configs/` parts the app uses. Install its Python environment, then run the same start command as in Part 1. |
-| `Frame geometry` | A separate GPU "detector worker". See *Frame geometry without local model weights* in [README.md](README.md). |
+| `Frame geometry` | A separate GPU "detector worker". See *GPU detector* in [README.md](README.md). |
 
 With the `QuantiPhy` folder in place, the sidebar also offers **Input → QuantiPhy validation**.
 It lets you pick benchmark questions and shows the **ground truth** and a score (**MRA**, from 0 to 1, where higher is better).
@@ -85,7 +85,6 @@ physics-demo/
 |---|---|
 | `ValueError: No cached detections for this video and question...` | You picked **Frame geometry** without its GPU worker. Switch to `stub`. |
 | `qp:...` models are missing from the dropdown | There's no `QuantiPhy` folder next to `prototype`. |
-| `ModuleNotFoundError: No module named 'prototype'` | The cloned folder isn't named `prototype`. Rename it, or clone again with `prototype` at the end. |
 | `No such file or directory: 'prototype/requirements.txt'` | You're inside the `prototype` folder. Run `cd ..` first. |
 | `stub` answer doesn't match the question | Expected (see the note above). |
 

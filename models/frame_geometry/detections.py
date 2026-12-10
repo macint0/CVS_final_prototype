@@ -10,20 +10,33 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from ..._paths import DEMO_CACHE_DIR
+
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 MAX_MEDIA_BYTES = 200 * 1024 * 1024
 
 
-def cache_path(media_path, queries):
-    directory = os.environ.get("FRAME_GEOMETRY_CACHE")
-    if not directory:
-        return None
+def cache_key(media_path, queries):
+    """Identity of one detection artifact: media content plus ordered queries."""
     digest = hashlib.sha256()
     with media_path.open("rb") as media:
         for chunk in iter(lambda: media.read(1024 * 1024), b""):
             digest.update(chunk)
     identity = json.dumps(["owlv2-v1", digest.hexdigest(), queries], ensure_ascii=False).encode()
-    return Path(directory) / (hashlib.sha256(identity).hexdigest() + ".npz")
+    return hashlib.sha256(identity).hexdigest()
+
+
+def cache_path(media_path, queries, directory=None):
+    directory = directory or os.environ.get("FRAME_GEOMETRY_CACHE")
+    if not directory:
+        return None
+    return Path(directory) / (cache_key(media_path, queries) + ".npz")
+
+
+def _read_artifact(path, queries):
+    with path.open("rb") as artifact:
+        payload = artifact.read(MAX_ARTIFACT_BYTES + 1)
+    return unpack_detections(payload, queries)
 
 
 def pack_detections(meta, detections):
@@ -88,15 +101,20 @@ def request_detections(path, kind, queries, worker_url):
 def load_detections(media, queries):
     path = cache_path(media.path, queries)
     if path is not None and path.is_file():
-        with path.open("rb") as artifact:
-            payload = artifact.read(MAX_ARTIFACT_BYTES + 1)
-        meta, detections = unpack_detections(payload, queries)
+        meta, detections = _read_artifact(path, queries)
         return "cache", meta, detections
+    # Read-only detections saved for the bundled demo examples (demo/cache, see DEPLOY.md).
+    bundled = cache_path(media.path, queries, DEMO_CACHE_DIR)
+    if bundled != path and bundled.is_file():
+        meta, detections = _read_artifact(bundled, queries)
+        return "saved demo detections", meta, detections
 
     endpoint = os.environ.get("FRAME_GEOMETRY_URL")
     if not endpoint:
         raise ValueError(f"No cached detections for this {media.kind} and question. "
-                         "Configure FRAME_GEOMETRY_URL for the GPU detector or supply its cache.")
+                         "Without the GPU detector, Frame geometry only answers the Demo examples "
+                         "as originally worded. Configure FRAME_GEOMETRY_URL for the GPU detector "
+                         "or supply its cache.")
     payload = request_detections(media.path, media.kind, queries, endpoint)
     meta, detections = unpack_detections(payload, queries)
     if path is not None:

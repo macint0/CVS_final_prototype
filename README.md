@@ -45,7 +45,7 @@ an even number of frames), with a note in the prompt that it is a still image.
 
 ## Run
 
-Clone the checkout as `prototype` and run these commands from its parent directory:
+Run these commands from the checkout's parent directory (the folder no longer has to be named `prototype`; replace `prototype` below with its name). For the presentation setup, the Demo examples and the public deployment, see [DEPLOY.md](DEPLOY.md).
 
 ```sh
 python -m pip install -r prototype/requirements.txt
